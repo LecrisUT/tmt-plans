@@ -6,7 +6,6 @@ import logging
 import os
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -105,13 +104,13 @@ def fedora_review(test_env: TestEnv) -> dict[str, Any]:
         cmd,
         cwd=test_env.workdir,
         env=env,
-        check=True,
+        check=False,
     )
 
     path = test_env.workdir / f"review-{name}/review.json"
     if not path.exists():
-        msg = f"Result JSON doesn't exist: {path}"
-        raise RuntimeError(msg)
+        log.error("Result JSON doesn't exist: %s", path)
+        raise SystemExit(1)
     log.info("Result: %s", path)
 
     with path.open() as fp:
@@ -156,12 +155,12 @@ def main(test_env: TestEnv) -> None:
     Run fedora-review plan.
     """
     if not test_env.spec_file:
-        msg = "No spec file provided"
-        raise RuntimeError(msg)
+        log.error("No spec file provided")
+        raise SystemExit(1)
 
     if not test_env.rpms:
-        msg = "No RPM files provided"
-        raise RuntimeError(msg)
+        log.error("No RPM files provided")
+        raise SystemExit(1)
 
     # At this point, the RPM packages are already downloaded in `args.workdir`,
     # we just need to copy the .spec next to them
@@ -186,7 +185,7 @@ def main(test_env: TestEnv) -> None:
     log.info("Skipped %s issues", len(skip))
     log.error("Found %s issues", len(issues))
     if issues:
-        sys.exit(1)
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
@@ -194,13 +193,9 @@ if __name__ == "__main__":
 
     try:
         main(env)
-    except subprocess.CalledProcessError:
+    except (subprocess.CalledProcessError, SystemExit):
         log.error("Fedora-review failed!")
-        sys.exit(1)
-    except RuntimeError as ex:
-        log.error(str(ex))
-        log.error("Fedora-review failed!")
-        sys.exit(1)
+        raise SystemExit(1) from None
     except Exception as ex:
         log.exception("Unexpected error!", exc_info=ex)
-        sys.exit(2)
+        raise SystemExit(2) from None
