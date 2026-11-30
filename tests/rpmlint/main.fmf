@@ -18,6 +18,9 @@
   require+:
     - rpmlint
     - rpmlint-fedora-license-data
+    # rpmlint should have the macros defined when it tries to parse it
+    # see https://github.com/rpm-software-management/rpmlint/issues/1649
+    - python3-rpm-macros
     # workaround for https://src.fedoraproject.org/rpms/rpmlint/pull-request/59
     - glibc-langpack-en
   test: python3 ./run-rpmlint.py
