@@ -138,8 +138,13 @@ def skip_checks(config: dict[str, Any]) -> list[str]:
     ]
     skip_for_package = []
     if exclude := config.get("exclude"):
-        skip_for_package = [x.strip() for x in exclude.split(",")]
-        skip_for_package = [x for x in skip_for_package if x]
+        # For backward compatibility, we should support comma-separated string,
+        # see `fedora-review --help`.
+        if isinstance(exclude, str):
+            skip_for_package = [x.strip() for x in exclude.split(",")]
+            skip_for_package = [x for x in skip_for_package if x]
+        else:
+            skip_for_package = exclude
     return skip_for_all + skip_for_package
 
 
