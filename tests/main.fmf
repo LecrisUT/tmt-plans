@@ -1,0 +1,32 @@
+require:
+  # For reading Fedora-CI config files
+  - python3-ruamel-yaml
+# TODO: reduce this duration after switching to tmt artifacts
+duration: 30m
+
+adjust:
+  - when: distro < centos-stream-10
+    because: Older python versions do not have tomllib
+    require+:
+      - python3-tomlli
+  - when: initiator == packit
+    because: The tests are run against a copr build
+    require+:
+      # This is required to download the rpms
+      # TODO: See how these would still be required after switching to tmt artifacts
+      - python3-copr
+      - python3-requests
+  - when: initiator == fedora-ci and trigger == commit
+    because: The tests are run against a koji build (dist-git PR)
+    require+:
+      # This is required to download the rpms
+      # TODO: See how these would still be required after switching to tmt artifacts
+      - koji
+      - git
+  - when: initiator == fedora-ci and trigger == build
+    because: The tests are run against a bodhi update
+    require+:
+      # This is required to download the rpms
+      # TODO: See how these would still be required after switching to tmt artifacts
+      - bodhi
+      - git
