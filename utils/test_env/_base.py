@@ -148,6 +148,13 @@ class TestEnv(abc.ABC):
         The original spec file and other auxiliary files should be here.
         """
 
+    @property
+    def config_dir(self) -> Path | None:
+        """
+        Location where to find the config files of the tests.
+        """
+        return self.git_dir
+
     # TODO: This would not be needed with the tmt artifacts
     @abc.abstractmethod
     def get_rpms(self) -> None:
