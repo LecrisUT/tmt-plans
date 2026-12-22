@@ -13,6 +13,12 @@ from pathlib import Path
 
 from ._base import TestEnv
 
+TYPE_CHECKING = False
+if TYPE_CHECKING:
+    from typing import Any, ClassVar
+
+    import koji
+
 logger = logging.getLogger("tmt_plans.utils.test_env.koji")
 
 
@@ -20,6 +26,8 @@ class KojiTestEnv(TestEnv):
     """
     Test environment from a koji (scratch) build.
     """
+
+    KOJI_PROFILE: ClassVar[str] = "koji"
 
     task_id: str
     """The koji taskID being tested."""
@@ -32,46 +40,49 @@ class KojiTestEnv(TestEnv):
     def __init__(self) -> None:
         self.task_id = os.environ["KOJI_TASK_ID"]
 
+    @functools.cached_property
+    def client(self) -> koji.ClientSession:
+        """
+        The koji session to query.
+        """
+        import koji
+
+        try:
+            config = koji.read_config(self.KOJI_PROFILE)
+        except koji.ConfigurationError as exc:
+            logger.error("Could not read the koji profile: %s", self.KOJI_PROFILE)
+            raise SystemExit(2) from exc
+        session = koji.ClientSession(config.get("server"))
+        logger.info("Configured koji session for %s", session.baseurl)
+        return session
+
     @functools.cache
-    def get_task_info(self) -> str:
+    def get_task_info(self) -> tuple[dict[str, Any], list[Any]]:
         """
         Get the ``koji taskinfo``.
         """
-        # TODO: Maybe we can parse this better
-        result = subprocess.run(
-            [
-                "koji",
-                "taskinfo",
-                "-v",
-                self.task_id,
-            ],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        task_info = result.stdout
-        task_error = result.stderr
-        logger.info("Task info output:\n%s\nTask error:\n%s", task_info, task_error)
-        return task_info
+        task_info = self.client.getTaskInfo(self.task_id)
+        if not task_info:
+            logger.error("Could not find the koji task: %s", self.task_id)
+            raise SystemExit(2)
+        request = self.client.getTaskRequest(self.task_id)
+        return task_info, request
 
     @functools.cached_property
-    def dist_git_path(self) -> Path:
+    def dist_git_path(self) -> Path | None:
         """
         Dist-git path from src.fedoraproject.org.
         """
         if dist_git_path_env := os.environ.get("DIST_GIT_PATH"):
             return Path(dist_git_path_env)
 
-        source_match_obj = re.search(r"Source:\s*(.*)", self.get_task_info())
-        if source_match_obj is None:
-            logger.error(
-                "Could not find 'Source:' in koji taskinfo output. Maybe a 500 error? "
-                "Please retry.",
-            )
-            raise SystemExit(1)
-        source = source_match_obj.group(1)
-        source_match = re.search(r"git\+(?P<url>.*)#(?P<ref>.*)", source)
-        assert source_match is not None
+        _, request = self.get_task_info()
+        assert isinstance(request[0], str)  # narrow type
+        source_match = re.search(r"git\+(?P<url>.*)#(?P<ref>.*)", request[0])
+        if source_match is None:
+            logger.info("Koji task not built from dist-git: %s", request[0])
+            return None
+
         repo_url = source_match.group("url")
         repo_ref = source_match.group("ref")
 
@@ -91,13 +102,14 @@ class KojiTestEnv(TestEnv):
 
     # TODO(python3.12): Add typing.override
     def get_rpms(self) -> None:  # noqa: D102
+        # Not aware of a clean way to get these rpms with the koji python api
         subprocess.run(
-            ["koji", "download-task", self.task_id],
+            ["koji", "download-task", str(self.task_id)],
             cwd=self.rpms_dir,
             check=True,
         )
 
     # TODO(python3.12): Add typing.override
     @property
-    def git_dir(self) -> Path:  # noqa: D102
+    def git_dir(self) -> Path | None:  # noqa: D102
         return self.dist_git_path

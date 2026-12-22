@@ -26,6 +26,7 @@ pydocstyle.convention = "pep257"
 pycodestyle.max-line-length = 100
 flake8-tidy-imports.banned-module-level-imports = [
     "copr",
+    "koji",
     "requests",
     "ruamel.yaml",
     "tomli",
