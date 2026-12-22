@@ -29,16 +29,17 @@ class KojiTestEnv(TestEnv):
 
     KOJI_PROFILE: ClassVar[str] = "koji"
 
-    task_id: str
-    """The koji taskID being tested."""
-
     # TODO(python3.12): Add typing.override
     @classmethod
     def is_valid_env(cls) -> bool:  # noqa: D102
         return bool(os.environ.get("KOJI_TASK_ID"))
 
-    def __init__(self) -> None:
-        self.task_id = os.environ["KOJI_TASK_ID"]
+    @functools.cached_property
+    def task_id(self) -> str:
+        """
+        The koji taskID being tested.
+        """
+        return os.environ["KOJI_TASK_ID"]
 
     @functools.cached_property
     def client(self) -> koji.ClientSession:
