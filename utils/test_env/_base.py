@@ -64,7 +64,9 @@ class TestEnv(abc.ABC):
             )
 
         val = Results(self)
-        _ = val["/"]
+        main_result = val["/"]
+        # output.txt is only created at the end of the run
+        main_result.add_main_log(Path("../output.txt"), missing_ok=True)
         val.save()
         return val
 

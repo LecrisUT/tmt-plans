@@ -311,12 +311,12 @@ class TmtResult:
         with contextlib.suppress(FileNotFoundError):
             self.log.append(self._copy_log_file(file, missing_ok=missing_ok))
 
-    def add_main_log(self, file: Path) -> None:
+    def add_main_log(self, file: Path, *, missing_ok: bool = False) -> None:
         """
         Add a primary log file.
         """
         try:
-            self.log.insert(0, self._copy_log_file(file))
+            self.log.insert(0, self._copy_log_file(file, missing_ok=missing_ok))
         except FileNotFoundError:
             logger.warning("Main log file not found: %s", file)
 
