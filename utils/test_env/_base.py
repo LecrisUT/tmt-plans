@@ -299,7 +299,7 @@ class TestEnv(abc.ABC):
                 # Explicitly initialize the main result so that it would not be
                 # shown as an error when not present.
                 test_env.main_result  # noqa: B018
-            return test_env_cls()
+            return test_env
         # TODO(python3.11): This should be `assert_never`
         raise AssertionError
 
