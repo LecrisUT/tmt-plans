@@ -334,6 +334,12 @@ class TestEnv(abc.ABC):
         assert isinstance(config, dict)
         return config
 
+    def get_previous_build(self) -> str | None:
+        """
+        Get the previous build NVR that is in the repos.
+        """
+        return None
+
     @classmethod
     @abc.abstractmethod
     def is_valid_env(cls) -> bool:

@@ -114,3 +114,40 @@ class KojiTestEnv(TestEnv):
     @property
     def git_dir(self) -> Path | None:  # noqa: D102
         return self.dist_git_path
+
+    # TODO(python3.12): Add typing.override
+    def get_previous_build(self) -> str | None:  # noqa: D102
+        if not self.dist_git_branch:
+            logger.info(
+                "The context 'dist-git-branch' was not provided, can't figure out where to "
+                "get the previous koji build",
+            )
+            return None
+
+        if self.dist_git_branch in ("rawhide", "eln"):
+            # For rawhide and eln we can use the branch name as the koji tag
+            koji_tag = self.dist_git_branch
+        elif self.dist_git_branch.startswith("epel"):
+            # For most epel branches this is also valid, the exception is epel10 for some reason
+            # TODO: Figure out if epel10 discrepancy is intentional
+            koji_tag = self.dist_git_branch
+        elif re.match(r"f\d+", self.dist_git_branch):
+            # For Fedora release branches we need to include the `-updates` tag,
+            # otherwise we get the last build at the branch release time
+            koji_tag = f"{self.dist_git_branch}-updates"
+        else:
+            logger.error("Unsupported dist-git-branch format: %s", self.dist_git_branch)
+            raise SystemExit(2)
+
+        builds = self.client.listTagged(
+            koji_tag,
+            package=self.srpm_name,
+            inherit=True,
+            latest=True,
+        )
+        if not builds:
+            return None
+        assert len(builds) == 1
+        previous_build = builds[0]["nvr"]
+        assert isinstance(previous_build, str)  # narrow type
+        return previous_build
