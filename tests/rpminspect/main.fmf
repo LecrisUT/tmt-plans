@@ -1,7 +1,38 @@
-summary: Run rpminspect
-tag: rpminspect
-framework: beakerlib
-# Note: Cannot use path: $TMT_TEST_NAME because it is not expanded
-path: /
-test: .$TMT_TEST_NAME/rpminspect.sh
-result: custom
+require+:
+  # Main dependency
+  - rpminspect
+  - libabigail
+  - annobin-annocheck
+
+adjust+:
+  - when: dist-git-branch is not defined or dist-git-branch == rawhide or dist-git-branch ~ f[0-9]*
+    require+:
+      - rpminspect-data-fedora
+    environment+:
+      RPMINSPECT_CONFIG: /usr/share/rpminspect/fedora.yaml
+  - when: dist-git-branch ~ epel or dist-git-branch == eln
+    require+:
+      - rpminspect-data-centos
+    environment+:
+      RPMINSPECT_CONFIG: /usr/share/rpminspect/centos.yaml
+
+/clamav:
+  # TODO: Might require retries because of https://github.com/Cisco-Talos/clamav/issues/965
+  test: freshclam
+  duration: 10m
+  order: 40
+  require:
+    - clamav-update
+
+/prepare:
+  # TODO: This can be skipped when using tmt artifacts
+  # TODO: Move this to somewhere more central
+  summary: Get the artifacts and configuration
+  duration: 30m
+  order: 40
+  test: python3 ./prepare.py
+
+/run-rpminspect:
+  test: ./run-rpminspect.py
+  duration: 720m
+  result: custom
