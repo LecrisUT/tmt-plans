@@ -139,6 +139,15 @@ class TestEnv(abc.ABC):
         """
         return Path(os.environ.get("TMT_PLAN_DATA", "."))
 
+    @functools.cached_property
+    def dist_git_branch(self) -> str | None:
+        """
+        The dist-git branch that the build is targetting.
+
+        Defined from the dist-git-branch context value.
+        """
+        return os.environ.get("DIST_GIT_BRANCH")
+
     @property
     @abc.abstractmethod
     def git_dir(self) -> Path | None:

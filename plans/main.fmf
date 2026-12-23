@@ -1,4 +1,18 @@
-execute:
-  how: tmt
 discover:
   how: fmf
+
+prepare:
+  - how: shell
+    summary: Expose context values as environment variables
+    script: |
+      echo "DIST_GIT_BRANCH=$@{dist-git-branch}" >> "$TMT_PLAN_ENVIRONMENT_FILE"
+    when: dist-git-branch is defined
+  - how: shell
+    order: 60
+    summary: Adjust the dist-git branch for eln tests on rawhide
+    script: |
+      echo "DIST_GIT_BRANCH=eln" >> $TMT_PLAN_ENVIRONMENT_FILE
+    when: variant is defined and variant == eln
+
+execute:
+  how: tmt
