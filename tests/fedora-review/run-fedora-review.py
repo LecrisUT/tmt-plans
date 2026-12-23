@@ -37,13 +37,15 @@ def dump_results_yaml(test_env: TestEnv, issues: int, skipped: int) -> None:
 
     See https://tmt.readthedocs.io/en/stable/spec/results.html
     """
+    # match workdir with what is used in `fedora_review`
+    workdir = test_env.rpms_dir
     test_env.main_result.result = Result.FAIL if issues else Result.PASS
     test_env.main_result.note = [
         f"{skipped} skipped",
         f"{issues} issues",
     ]
     test_env.main_result.add_viewer_html(DIR / "viewer.html")
-    test_env.main_result.add_file(test_env.workdir / FEDORA_REVIEW_TOML)
+    test_env.main_result.add_file(workdir / FEDORA_REVIEW_TOML)
     copy_fedora_review_results(test_env)
     test_env.results.save()
 
@@ -52,7 +54,9 @@ def copy_fedora_review_results(test_env: TestEnv) -> None:
     """
     Copy fedora-review logs and results to the result directory.
     """
-    fedora_review_resultdir = test_env.workdir / f"review-{test_env.srpm_name}"
+    # match workdir with what is used in `fedora_review`
+    workdir = test_env.rpms_dir
+    fedora_review_resultdir = workdir / f"review-{test_env.srpm_name}"
     log.info(fedora_review_resultdir.iterdir())
     for name in FEDORA_REVIEW_RESULTS:
         test_env.main_result.add_file(fedora_review_resultdir / name, missing_ok=True)
@@ -71,10 +75,14 @@ def fedora_review(test_env: TestEnv) -> dict[str, Any]:
     """
     Run fedora-review.
     """
+    # fedora-review assumes the rpms are located in the folder where it is executed in,
+    # so we use that as the workdir instead
+    workdir = test_env.rpms_dir
+
     env = os.environ.copy()
     env["REVIEW_NO_MOCKGROUP_CHECK"] = "true"
 
-    config = str(test_env.workdir / FEDORA_REVIEW_TOML)
+    config = str(workdir / FEDORA_REVIEW_TOML)
     name = test_env.srpm_name
     cmd = ["fedora-review", "--config", config, "--prebuilt", "-n", name]
 
@@ -89,12 +97,12 @@ def fedora_review(test_env: TestEnv) -> dict[str, Any]:
     log.info("Running: %s", " ".join(cmd))
     subprocess.run(
         cmd,
-        cwd=test_env.workdir,
+        cwd=workdir,
         env=env,
         check=True,
     )
 
-    path = test_env.workdir / f"review-{name}/review.json"
+    path = workdir / f"review-{name}/review.json"
     if not path.exists():
         msg = f"Result JSON doesn't exist: {path}"
         raise SomeError(msg)
@@ -138,7 +146,9 @@ def dump_fedora_review_config(
     test_env: TestEnv,
     fedora_review_config: dict[str, Any],
 ) -> None:
-    with (test_env.workdir / FEDORA_REVIEW_TOML).open("wb") as fp:
+    # match workdir with what is used in `fedora_review`
+    workdir = test_env.rpms_dir
+    with (workdir / FEDORA_REVIEW_TOML).open("wb") as fp:
         tomli_w.dump(fedora_review_config, fp)
 
 
@@ -154,10 +164,13 @@ def main(test_env: TestEnv) -> None:
         msg = "No RPM files provided"
         raise SomeError(msg)
 
-    # At this point, the RPM packages are already downloaded in `args.workdir`,
+    # match workdir with what is used in `fedora_review`
+    workdir = test_env.rpms_dir
+
+    # At this point, the RPM packages are already downloaded in `workdir`,
     # we just need to copy the .spec next to them
     if test_env.spec_file.parent != test_env.workdir:
-        shutil.copy(test_env.spec_file, test_env.workdir)
+        shutil.copy(test_env.spec_file, workdir)
 
     # Parse the `fedora-review config` aout of the `fedora-ci.toml`, update
     # the list of excluded checks and save it as `fedora-review.toml`.

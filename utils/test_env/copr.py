@@ -67,9 +67,9 @@ class CoprTestEnv(TestEnv):
         )
         for url in urls:
             name = url.rsplit("/", 1)[-1]
-            dst = self.workdir / name
+            dst = self.rpms_dir / name
 
-            logger.info("Downloading: %s/%s", self.workdir, name)
+            logger.info("Downloading: %s", name)
             response = requests.get(url)
             response.raise_for_status()
             dst.write_bytes(response.content)

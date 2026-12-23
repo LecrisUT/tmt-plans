@@ -115,6 +115,15 @@ class TestEnv(abc.ABC):
         return Path(workdir)
 
     @functools.cached_property
+    def rpms_dir(self) -> Path:
+        """
+        The location where the rpms are located in.
+        """
+        rpms_dir = self.workdir / "rpms"
+        rpms_dir.mkdir(exist_ok=True)
+        return rpms_dir
+
+    @functools.cached_property
     def test_data(self) -> Path:
         """
         The ``TMT_TEST_DATA`` path.
@@ -218,12 +227,12 @@ class TestEnv(abc.ABC):
         if rpm_file_env := os.environ.get("RPM_FILES"):
             # In case the `RPM_FILES` are relative, then use workdir as anchor
             # Otherwise it should not matter
-            return list(self.workdir.glob(rpm_file_env))
+            return list(self.rpms_dir.glob(rpm_file_env))
 
         # TODO: Get the rpms from the artifacts instead
         self.get_rpms()
-        self.save_env("RPM_FILES", f"{self.workdir}/*.rpm")
-        rpms = list(self.workdir.glob("*.rpm"))
+        self.save_env("RPM_FILES", f"{self.rpms_dir}/*.rpm")
+        rpms = list(self.rpms_dir.glob("*.rpm"))
         if not rpms:
             logger.error("No rpms were downloaded!")
             raise SystemExit(1)

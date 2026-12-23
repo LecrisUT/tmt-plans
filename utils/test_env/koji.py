@@ -93,7 +93,7 @@ class KojiTestEnv(TestEnv):
     def get_rpms(self) -> None:  # noqa: D102
         subprocess.run(
             ["koji", "download-task", self.task_id],
-            cwd=self.workdir,
+            cwd=self.rpms_dir,
             check=True,
         )
 
