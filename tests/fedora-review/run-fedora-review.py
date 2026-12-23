@@ -58,20 +58,6 @@ def copy_fedora_review_results(test_env: TestEnv) -> None:
         test_env.main_result.add_file(fedora_review_resultdir / name, missing_ok=True)
 
 
-def copy_mock_fedora_ci_toml(test_env: TestEnv) -> None:
-    """
-    Copy a mock fedora-ci.toml to the plan data directory.
-
-    This is only for development purposes. In production a package either has
-    a fedora-ci.toml configuration in its repository or it doesn't. Either way,
-    we don't want to copy it from anywhere else.
-    """
-    filename = "fedora-ci.toml"
-    log.info("Copying %s to the plan data", filename)
-    dst = test_env.git_dir / filename
-    shutil.copy(filename, dst)
-
-
 def rpm_disttag(path: Path) -> str | None:
     """
     Find out the disttag value for a RPM or SRPM package.
@@ -170,10 +156,8 @@ def main(test_env: TestEnv) -> None:
 
     # At this point, the RPM packages are already downloaded in `args.workdir`,
     # we just need to copy the .spec next to them
-    shutil.copy(test_env.spec_file, test_env.workdir)
-
-    # Uncomment if needed for development purposes
-    # copy_mock_fedora_ci_toml()  # noqa: ERA001
+    if test_env.spec_file.parent != test_env.workdir:
+        shutil.copy(test_env.spec_file, test_env.workdir)
 
     # Parse the `fedora-review config` aout of the `fedora-ci.toml`, update
     # the list of excluded checks and save it as `fedora-review.toml`.

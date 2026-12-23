@@ -47,7 +47,7 @@ def prepare(env: TestEnv) -> None:
             toml_file = rpmlint_data_dir / "rpmlint.toml"
             with toml_file.open("wb") as f:
                 tomli_w.dump(toml_content, f)
-    else:
+    elif env.git_dir is not None:
         rc_files = list(env.git_dir.glob("*.rpmlintrc"))
         if len(rc_files) > 1:
             logger.warning("More than 1 rpmlintrc file found")

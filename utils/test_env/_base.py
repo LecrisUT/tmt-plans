@@ -8,6 +8,7 @@ import abc
 import functools
 import logging
 import os
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -129,7 +130,7 @@ class TestEnv(abc.ABC):
 
     @property
     @abc.abstractmethod
-    def git_dir(self) -> Path:
+    def git_dir(self) -> Path | None:
         """
         Package's git workdir.
 
@@ -152,17 +153,54 @@ class TestEnv(abc.ABC):
         """
         if spec_file_env := os.environ.get("SPEC_FILE"):
             return Path(spec_file_env)
+        spec_file = self.get_spec_file()
+        logger.info("Spec file: %s", spec_file)
+        self.save_env("SPEC_FILE", spec_file)
+        return spec_file
 
+    def get_spec_file(self) -> Path:
+        """
+        Get the spec file.
+
+        By default we will try to get it from the dist-git/git-dir location, but
+        some environments might have it defined somewhere else.
+        """
+        return (
+            self._get_spec_file_from_git()
+            if self.git_dir
+            else self._get_spect_file_from_srpm()
+        )
+
+    def _get_spec_file_from_git(self) -> Path:
+        assert self.git_dir
         discovered_spec_files = list(self.git_dir.glob("*.spec"))
         if len(discovered_spec_files) > 1:
             logger.warning("More than 1 spec file found, using only the first one.")
         if not discovered_spec_files:
             logger.error("No spec file found?")
             raise SystemExit(1)
-        spec_file = discovered_spec_files[0]
-        logger.info("Spec file: %s", spec_file)
-        self.save_env("SPEC_FILE", spec_file)
-        return spec_file
+        logger.info("Found spec file in dist-git")
+        return discovered_spec_files[0]
+
+    def _get_spect_file_from_srpm(self) -> Path:
+        logger.info("Extracting spec file from srpm: %s", self.srpm)
+        # Basically `rpm2archive *.src.rpm | tar -xf - *.spec`
+        rpm2archive = subprocess.Popen(
+            ["rpm2archive", "-n", self.srpm],
+            stdout=subprocess.PIPE,
+        )
+        tar_extract = subprocess.Popen(
+            ["tar", "-xf", "-", "*.spec"],
+            stdin=rpm2archive.stdout,
+            cwd=self.workdir,
+        )
+        assert rpm2archive.stdout  # narrow type
+        rpm2archive.stdout.close()
+        tar_extract.communicate()
+        if tar_extract.returncode or rpm2archive.returncode:
+            logger.error("Failed to extract the spec file")
+            raise SystemExit(2)
+        return next(self.workdir.glob("*.spec"))
 
     @property
     def srpm_name(self) -> str:
@@ -217,6 +255,10 @@ class TestEnv(abc.ABC):
         """
         The fedora-ci config file.
         """
+        if not self.git_dir:
+            logger.info("No git repo to get the config file from.")
+            return None
+
         for ci_file_name in CI_CONFIG_FILES:
             if (ci_file := self.git_dir / ci_file_name).exists():
                 logger.info("Found config file %s", ci_file_name)
@@ -316,9 +358,8 @@ class CachedEnv(TestEnv):
         return True
 
     @property
-    def git_dir(self) -> Path:
-        # TODO: This should have a better path name
-        return self.workdir / "dist-git"
+    def git_dir(self) -> None:
+        return None
 
     def get_rpms(self) -> None:
         # Nothing to do the rpms should already be there
