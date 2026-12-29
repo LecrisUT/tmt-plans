@@ -56,10 +56,6 @@ def get_user_config(env: TestEnv) -> None:
         env.main_result.add_file(config_file)
 
 
-def get_last_build() -> str | None:
-    return None
-
-
 def get_profile() -> str | None:
     if profile := os.environ.get("RPMINSPECT_PROFILE"):
         return profile
@@ -92,7 +88,7 @@ def main(env: TestEnv) -> None:
     if profile := get_profile():
         rpminspect_args.append(f"--profile={profile}")
     # Add the previous build
-    if last_build := get_last_build():
+    if last_build := env.get_previous_build():
         logger.info("Fetching last build: %s", last_build)
         subprocess.run(
             [
