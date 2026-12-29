@@ -11,7 +11,7 @@ import functools
 import logging
 import shutil
 from collections.abc import Iterator, Mapping
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from typing import Any
 
 TYPE_CHECKING = False
@@ -54,10 +54,7 @@ class Result(enum.IntEnum):
                 pass
         return None
 
-    def to_raw(self) -> str:
-        """
-        Convert to basic python types to be saved.
-        """
+    def __str__(self) -> str:
         return self.name.lower()
 
 
@@ -137,9 +134,9 @@ class Results(Mapping[str, "TmtResult"]):
             self._results[key] = value
         elif isinstance(value, str):
             result = Result(value)  # type: ignore[arg-type]
-            self._results[key].result = result
+            self[key].result = result
         elif isinstance(value, Result):
-            self._results[key].result = value
+            self[key].result = value
         else:
             msg = f"Unsupported value type: {value} [{type(value)}]"
             raise TypeError(msg)
@@ -198,8 +195,9 @@ class StopWatch:
         return f"{hours:02}:{minutes:02}:{seconds:02}"
 
 
+# TODO: Consider using attrs+cattrs instead
 @dataclass(kw_only=True)
-class TmtResult:
+class _TmtResult:
     """
     Subset of tmt result that we will use.
 
@@ -207,28 +205,94 @@ class TmtResult:
     """
 
     name: str
-    _result: Result = Result.PENDING
+    result: str = Result.PENDING.name.lower()
     log: list[str] = field(default_factory=list)
     note: list[str] = field(default_factory=list)
-    subresult: Results = field(init=False)
     duration: str | None = None
+    # Note: subresult is not saved here because it would be too complicated to handle ourselves
+    #  and dataclass throws a tantrum when it does asdict over it
+
+
+class _TmtResultMeta(type):
+    """
+    Meta class for the TmtResult.
+
+    This adds helper properties that redirect to the inner dataclass.
+    """
+
+    # Note: Using __getattr__ + __setattr__ ends up being remarkably complicated to make it work
+    #  with property that could override these behavior and a chicken and egg problem of the first
+    #  initialization of _data. It is easier to inject the specific properties that we actually
+    #  need in this way.
+
+    def __new__(
+        cls,
+        name: str,
+        bases: tuple[type, ...],
+        dct: dict[str, Any],
+    ) -> _TmtResultMeta:
+        cls_type = super().__new__(cls, name, bases, dct)
+        for _field in fields(_TmtResult):
+            if hasattr(cls_type, _field.name):
+                # There is already a property defined, skip adding this one
+                continue
+            cls._add_property(cls_type, _field.name)
+        return cls_type
+
+    @classmethod
+    def _add_property(cls, cls_type: _TmtResultMeta, name: str) -> None:
+        def _getter(self: TmtResult) -> Any:  # noqa: ANN401
+            return getattr(self._data, name)
+
+        def _setter(self: TmtResult, value: Any) -> None:  # noqa: ANN401
+            setattr(self._data, name, value)
+
+        prop = property(_getter, _setter)
+        setattr(cls_type, name, prop)
+
+
+class TmtResult(metaclass=_TmtResultMeta):
+    """
+    Convenience wrapper around tmt results.
+    """
+
+    # Virtual attributes that are forwarded from _TmtResult
+    name: str
+    log: list[str]
+    note: list[str]
+    subresult: Results
+    duration: str | None
 
     _parent: Results
-    _stopwatch: StopWatch | None = field(default=None, init=False)
+    _data: _TmtResult
+    _stopwatch: StopWatch | None
 
-    def __post_init__(self) -> None:
-        self.subresult = Results(self)
+    def __init__(
+        self,
+        _parent: Results,
+        result: Result | str | None = None,
+        subresult: Results | None = None,
+        **kwargs: Any,  # noqa: ANN401
+    ) -> None:
+        self._parent = _parent
+        self._data = _TmtResult(**kwargs)
+        self._stopwatch = None
+
+        self.subresult = subresult or Results(self)
+        assert self.subresult._parent == self  # noqa: SLF001
+        if result:
+            self.result = result
 
     @property
     def result(self) -> Result:
-        return self._result
+        return Result(self._data.result)  # type: ignore[arg-type]
 
     @result.setter
     def result(self, value: str | Result) -> None:
         if isinstance(value, str):
-            self._result = Result(value)  # type: ignore[arg-type]
+            self._data.result = str(Result(value))  # type: ignore[arg-type]
         elif isinstance(value, Result):
-            self._result = value
+            self._data.result = str(value)
         else:
             msg = f"Unsupported value {value} [{type(value)}]"
             raise TypeError(msg)
@@ -241,25 +305,14 @@ class TmtResult:
         """
         # Note: doing this manually to keep the dependencies minimal
         # All fields are in the dataclass, we just need to clean it up
-        raw_value = asdict(self)
+        raw_value = asdict(self._data)
         for key, value in list(raw_value.items()):
-            if key.startswith("_"):
-                # Remove private fields
+            # Remove any missing fields
+            # TODO: Use a proper sentinel instead of `None` (python3.15)
+            if value is None:
                 del raw_value[key]
-                # But try to keep fields like `_result`
-                field_key = key.removeprefix("_")
-                if maybe_field := getattr(self, field_key, None):
-                    if hasattr(maybe_field, "to_raw"):
-                        raw_value[field_key] = maybe_field.to_raw()
-                    else:
-                        raw_value[field_key] = maybe_field
-            elif hasattr(value, "to_raw"):
-                # Handle custom classes that need to be converted
-                raw_value[key] = value.to_raw()
-            elif value is None:
-                # Remove any missing fields
-                # TODO: Use a proper sentinel instead of `None` (python3.15)
-                del raw_value[key]
+        if len(self.subresult) > 0:
+            raw_value["subresult"] = self.subresult.to_raw()
         return raw_value
 
     def start(self) -> None:
