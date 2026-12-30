@@ -5,16 +5,19 @@ require+:
   - annobin-annocheck
 
 adjust+:
-  - when: dist-git-branch is not defined or dist-git-branch == rawhide or dist-git-branch ~ f[0-9]*
-    require+:
+#  - when: dist-git-branch is not defined or dist-git-branch == rawhide or dist-git-branch ~ f[0-9]*
+  - require+:
       - rpminspect-data-fedora
     environment+:
       RPMINSPECT_CONFIG: /usr/share/rpminspect/fedora.yaml
-  - when: dist-git-branch ~ epel or dist-git-branch == eln
-    require+:
-      - rpminspect-data-centos
-    environment+:
-      RPMINSPECT_CONFIG: /usr/share/rpminspect/centos.yaml
+  # TODO: The centos config is built for koji builds on kojihub.stream.centos.org which we do not want.
+  #  Figure out how the config/profile and other configuration files should actually work
+  #  https://github.com/dcantrell/rpminspect/issues/1632
+#  - when: dist-git-branch ~ epel or dist-git-branch == eln
+#    require+:
+#      - rpminspect-data-centos
+#    environment+:
+#      RPMINSPECT_CONFIG: /usr/share/rpminspect/centos.yaml
 
 /clamav:
   # TODO: Might require retries because of https://github.com/Cisco-Talos/clamav/issues/965
